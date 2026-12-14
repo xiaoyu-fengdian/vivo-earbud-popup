@@ -3,7 +3,7 @@
 一个不用 root 的小工具：**耳机连上手机后，在屏幕上方弹出一张 vivo 风格的连接卡片**。
 卡片是 App 自己画的（不是系统原生弹窗），任何品牌耳机都能触发。
 
-![弹窗效果](assets/screenshot.png)
+![弹窗效果](assets/screenshot.jpg)
 
 ## 功能
 
