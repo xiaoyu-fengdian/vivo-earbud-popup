@@ -1,11 +1,21 @@
 # vivo 耳机弹窗
 
-一个不用 root 的小工具：**耳机连上手机后，在屏幕上方弹出一张 vivo 风格的连接卡片**。
-卡片是 App 自己画的（不是系统原生弹窗），任何品牌耳机都能触发。
+**不用 root，给任何安卓手机加一个 vivo 风格的耳机连接弹窗。**
+
+耳机连上手机，屏幕上方弹出一张 vivo 风格的连接卡片。25KB 纯原生 App，零第三方依赖，Android 8.0 → 17。
+
+[![Release](https://img.shields.io/github/v/release/xiaoyu-fengdian/vivo-earbud-popup?color=green)](https://github.com/xiaoyu-fengdian/vivo-earbud-popup/releases/latest)
+[![License](https://img.shields.io/github/license/xiaoyu-fengdian/vivo-earbud-popup)](LICENSE)
+[![Android](https://img.shields.io/badge/Android-8.0%2B_(API%2026)-3DDC84?logo=android&logoColor=white)](#)
+[![Size](https://img.shields.io/badge/APK-25KB-blue)](#)
 
 ![弹窗效果](assets/screenshot-v1.0.jpg)
 
-**下载**：[v1.0 APK](https://github.com/xiaoyu-fengdian/vivo-earbud-popup/releases/download/v1.0/vivo-earbud-popup-1.0.apk)
+## 下载
+
+**[⬇ 下载 v1.0 APK](https://github.com/xiaoyu-fengdian/vivo-earbud-popup/releases/download/v1.0/vivo-earbud-popup-1.0.apk)**
+
+25KB · Android 8.0+ · MIT 开源
 
 ## 功能
 
@@ -31,6 +41,20 @@
 > **vivo / iQOO 手机重要提示**：系统默认会冻结后台应用。
 > 到 **设置 → 电池 → 后台耗电管理 → vivo 耳机弹窗 → 改成「允许后台耗电」**，否则切到后台后轮询会停。
 > 这一步不做的话，只有 App 在前台时才会弹。
+
+## 常见问题
+
+**Q：切到后台就不弹了？**
+vivo / iQOO 需要在「设置 → 电池 → 后台耗电管理」里把这个 App 改成「允许后台耗电」。
+
+**Q：这是系统原生弹窗吗？**
+不是，是 App 自己画的悬浮窗。想不 root、不改系统做到这一步，这是唯一可行方式。
+
+**Q：电量准吗？**
+走标准 Battery Service（0x180F / 0x2A19）；很多 TWS 用私有协议报左右耳电量，读不到就显示默认 86/84。
+
+**Q：装了没反应？**
+先确认悬浮窗权限和「附近的设备」权限都给了、点过「开启弹窗」，再看上面那条后台耗电设置。
 
 ## 原理
 
