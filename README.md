@@ -3,7 +3,7 @@
 一个不用 root 的小工具：**耳机连上手机后，在屏幕上方弹出一张 vivo 风格的连接卡片**。
 卡片是 App 自己画的（不是系统原生弹窗），任何品牌耳机都能触发。
 
-![弹窗效果](assets/screenshot.jpg)
+![弹窗效果](assets/screenshot-v1.0.jpg)
 
 **下载**：[v1.0 APK](https://github.com/xiaoyu-fengdian/vivo-earbud-popup/releases/download/v1.0/vivo-earbud-popup-1.0.apk)
 
