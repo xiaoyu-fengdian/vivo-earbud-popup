@@ -1,0 +1,12 @@
+# 构建产物
+obj/
+dexout/
+gen/
+sdk/
+*.idsig
+unsigned.apk
+aligned.apk
+final.apk
+# 签名密钥（不要上传）
+*.keystore
+*.jks
