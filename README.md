@@ -5,6 +5,8 @@
 
 ![弹窗效果](assets/screenshot.jpg)
 
+**下载**：[v1.0 APK](https://github.com/xiaoyu-fengdian/vivo-earbud-popup/releases/download/v1.0/vivo-earbud-popup-1.0.apk)
+
 ## 功能
 
 - 任意蓝牙耳机连上就弹（荣耀、OPPO、AirPods……）
