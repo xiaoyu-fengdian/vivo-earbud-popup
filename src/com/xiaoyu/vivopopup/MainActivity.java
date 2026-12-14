@@ -1,10 +1,11 @@
 package com.xiaoyu.vivopopup;
 
-import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -19,12 +20,19 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+
 public class MainActivity extends Activity {
 
+    private static final int REQ_PICK = 101;
+    private SharedPreferences sp;
     private TextView status;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        sp = getSharedPreferences("cfg", MODE_PRIVATE);
 
         ScrollView sv = new ScrollView(this);
         sv.setBackgroundColor(0xFFF5F6F8);
@@ -48,8 +56,6 @@ public class MainActivity extends Activity {
         ll.addView(d);
 
         // ── 耳机名称设置 ──
-        final SharedPreferences sp = getSharedPreferences("cfg", MODE_PRIVATE);
-
         TextView lbl = new TextView(this);
         lbl.setText("弹窗上显示的耳机名称");
         lbl.setTextSize(14);
@@ -76,6 +82,33 @@ public class MainActivity extends Activity {
                 if (s.isEmpty()) s = "vivo TWS 4";
                 sp.edit().putString("name", s).apply();
                 toast("已保存：" + s + "，下次弹窗生效");
+            }
+        }));
+
+        // ── 弹窗图片设置 ──
+        TextView lbl2 = new TextView(this);
+        lbl2.setText("\n弹窗图片（可选）");
+        lbl2.setTextSize(14);
+        lbl2.setTextColor(0xFF6B7280);
+        lbl2.setPadding(0, dpi(8), 0, dpi(6));
+        ll.addView(lbl2);
+
+        ll.addView(btn("选择弹窗图片", 0xFF7C3AED, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                try {
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("image/*");
+                    startActivityForResult(i, REQ_PICK);
+                } catch (Throwable e) { toast("打不开文件选择器：" + e.getMessage()); }
+            }
+        }));
+
+        ll.addView(btn("恢复默认样式", 0xFF6B7280, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                try { new File(getFilesDir(), "popup_bg.jpg").delete(); } catch (Throwable ignore) {}
+                sp.edit().remove("bgImage").apply();
+                toast("已恢复默认样式");
             }
         }));
 
@@ -133,7 +166,7 @@ public class MainActivity extends Activity {
         }));
 
         TextView tip = new TextView(this);
-        tip.setText("\n提示：这个弹窗是 App 自己画的，不是系统原生的。\n荣耀、OPPO、任何品牌耳机连上都会弹。");
+        tip.setText("\n提示：这个弹窗是 App 自己画的，不是系统原生的。\n荣耀、OPPO、任何品牌耳机连上都会弹。\n电量：能读到耳机标准电量服务就显示真实值，读不到显示默认值。");
         tip.setTextSize(13);
         tip.setTextColor(0xFF9CA3AF);
         tip.setLineSpacing(0, 1.3f);
@@ -145,6 +178,36 @@ public class MainActivity extends Activity {
             try { requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7); } catch (Throwable e) {}
         }
         askPerm();
+    }
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_PICK && res == RESULT_OK && data != null && data.getData() != null) {
+            InputStream in = null;
+            try {
+                Uri uri = data.getData();
+                in = getContentResolver().openInputStream(uri);
+                Bitmap bmp = BitmapFactory.decodeStream(in);
+                if (bmp == null) { toast("图片读不出来"); return; }
+
+                int maxW = 1080;
+                if (bmp.getWidth() > maxW) {
+                    int nh = bmp.getHeight() * maxW / bmp.getWidth();
+                    bmp = Bitmap.createScaledBitmap(bmp, maxW, nh, true);
+                }
+                File f = new File(getFilesDir(), "popup_bg.jpg");
+                FileOutputStream out = new FileOutputStream(f);
+                bmp.compress(Bitmap.CompressFormat.JPEG, 92, out);
+                out.close();
+
+                sp.edit().putString("bgImage", f.getAbsolutePath()).apply();
+                toast("已设置，点预览看看效果");
+            } catch (Throwable e) {
+                toast("设置失败：" + e.getMessage());
+            } finally {
+                try { if (in != null) in.close(); } catch (Throwable ignore) {}
+            }
+        }
     }
 
     private void askPerm() {

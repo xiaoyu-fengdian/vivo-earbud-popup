@@ -7,16 +7,18 @@ import android.app.Service;
 import android.bluetooth.BluetoothA2dp;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothGatt;
+import android.bluetooth.BluetoothGattCallback;
+import android.bluetooth.BluetoothGattCharacteristic;
+import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothHeadset;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
-import java.util.HashSet;
-import java.util.Set;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
 import android.os.Build;
 import android.os.Handler;
@@ -27,53 +29,58 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
 /** 监听蓝牙连接，命中就弹模仿 vivo 的卡片 */
 public class PopupService extends Service {
+
+    private static final String TAG = "VP";
+    private static final UUID BATT_SVC = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb");
+    private static final UUID BATT_CHR = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb");
 
     private WindowManager wm;
     private EarbudView popup;
     private WindowManager.LayoutParams lp;
     private final Handler h = new Handler(Looper.getMainLooper());
     private BroadcastReceiver rx;
-    private String lastName = "vivo TWS 4";
     private final Set<String> lastConnected = new HashSet<String>();
+    private final Map<String, Integer> batCache = new HashMap<String, Integer>();
     private Runnable poller;
-    private boolean firstPoll = true;
+    private BluetoothGatt gatt;
 
     @Override public void onCreate() {
         super.onCreate();
         wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
         startFg();
 
-        Log.i("VP", "service created");
+        Log.i(TAG, "service created");
         rx = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
+                BluetoothDevice d = null;
+                try { d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE); } catch (Throwable t) {}
+
                 if (BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED.equals(i.getAction())
                         || BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED.equals(i.getAction())) {
                     if (i.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) == BluetoothProfile.STATE_CONNECTED) {
-                        Log.i("VP", "profile connected"); show();
+                        Log.i(TAG, "profile connected");
+                        show(d);
                     }
                     return;
                 }
                 if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(i.getAction())) {
-                    Log.i("VP", "acl connected");
-                    String nm = "耳机";
-                    try {
-                        BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
-                        if (d != null) {
-                            try { nm = d.getAlias(); } catch (Throwable t) { nm = d.getName(); }
-                            if (nm == null || nm.trim().isEmpty()) nm = d.getAddress();
-                        }
-                    } catch (Throwable ignore) {}
-                    lastName = nm;
-                    show();
+                    Log.i(TAG, "acl connected");
+                    show(d);
                 }
             }
         };
         IntentFilter f = new IntentFilter(BluetoothDevice.ACTION_ACL_CONNECTED);
         f.addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED);
         f.addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED);
-        try { registerReceiver(rx, f); } catch (Throwable t) { Log.e("VP", "reg fail", t); }
+        try { registerReceiver(rx, f); } catch (Throwable t) { Log.e(TAG, "reg fail", t); }
         startPolling();
     }
 
@@ -93,16 +100,22 @@ public class PopupService extends Service {
         startForeground(1001, b.build());
     }
 
-    private void show() {
+    private void show() { show(null); }
+
+    private void show(final BluetoothDevice dev) {
         h.post(new Runnable() { @Override public void run() {
             try {
-                // 防抖：一次连接会来三四个广播，正在显示就直接忽略
-                if (popup != null) { Log.i("VP", "debounce skip"); return; }
+                if (popup != null) { Log.i(TAG, "debounce skip"); return; }
 
                 final EarbudView v = new EarbudView(PopupService.this);
-                String nm = getSharedPreferences("cfg", MODE_PRIVATE).getString("name", "vivo TWS 4");
-                Log.i("VP", "show name=" + nm);
-                v.setDevice(nm, 86, 84);
+                final String nm = getSharedPreferences("cfg", MODE_PRIVATE).getString("name", "vivo TWS 4");
+
+                String addr = null;
+                try { if (dev != null) addr = dev.getAddress(); } catch (Throwable t) {}
+                Integer cached = addr == null ? null : batCache.get(addr);
+                int bat = cached == null ? 86 : cached.intValue();
+                Log.i(TAG, "show name=" + nm + " cacheBat=" + cached);
+                v.setDevice(nm, bat, bat);
 
                 int type = Build.VERSION.SDK_INT >= 26
                         ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -120,12 +133,14 @@ public class PopupService extends Service {
 
                 wm.addView(v, lp);
                 popup = v;
-                Log.i("VP", "addView ok");
+                Log.i(TAG, "addView ok");
 
                 v.setAlpha(0f);
                 v.setPivotY(0f);
                 v.setScaleY(0.88f);
                 v.animate().alpha(1f).scaleY(1f).setDuration(300).start();
+
+                if (dev != null && cached == null) readBattery(dev, v, nm, addr);
 
                 h.postDelayed(new Runnable() { @Override public void run() {
                     if (popup != v) return;
@@ -137,8 +152,57 @@ public class PopupService extends Service {
                          }
                      }}).start();
                 }}, 3600);
-            } catch (Throwable t) { Log.e("VP", "show failed", t); }
+            } catch (Throwable t) { Log.e(TAG, "show failed", t); }
         }});
+    }
+
+    /** 通过标准 Battery Service (0x180F / 0x2A19) 读一次电量，读不到就保持默认值 */
+    private void readBattery(final BluetoothDevice dev, final EarbudView v,
+                             final String nm, final String addr) {
+        try {
+            if (gatt != null) { try { gatt.disconnect(); gatt.close(); } catch (Throwable t) {} gatt = null; }
+
+            gatt = dev.connectGatt(this, false, new BluetoothGattCallback() {
+                @Override public void onConnectionStateChange(BluetoothGatt g, int status, int newState) {
+                    Log.i(TAG, "gatt state=" + newState + " status=" + status);
+                    if (newState == BluetoothGatt.STATE_CONNECTED) {
+                        try { g.discoverServices(); } catch (Throwable t) {}
+                    } else if (newState == BluetoothGatt.STATE_DISCONNECTED) {
+                        try { g.close(); } catch (Throwable t) {}
+                    }
+                }
+
+                @Override public void onServicesDiscovered(BluetoothGatt g, int status) {
+                    try {
+                        for (BluetoothGattService s : g.getServices()) {
+                            if (!BATT_SVC.equals(s.getUuid())) continue;
+                            BluetoothGattCharacteristic ch = s.getCharacteristic(BATT_CHR);
+                            if (ch != null) {
+                                Log.i(TAG, "battery char found");
+                                g.readCharacteristic(ch);
+                            }
+                        }
+                    } catch (Throwable t) { Log.e(TAG, "disc fail", t); }
+                }
+
+                @Override public void onCharacteristicRead(BluetoothGatt g, BluetoothGattCharacteristic ch, int status) {
+                    try {
+                        if (status == BluetoothGatt.GATT_SUCCESS && BATT_CHR.equals(ch.getUuid())) {
+                            byte[] val = ch.getValue();
+                            if (val != null && val.length > 0) {
+                                final int pct = Math.max(0, Math.min(100, val[0] & 0xFF));
+                                Log.i(TAG, "battery=" + pct);
+                                if (addr != null) batCache.put(addr, pct);
+                                h.post(new Runnable() { @Override public void run() {
+                                    if (popup == v) v.setDevice(nm, pct, pct);
+                                }});
+                            }
+                        }
+                    } catch (Throwable t) {}
+                    try { g.disconnect(); g.close(); } catch (Throwable t) {}
+                }
+            });
+        } catch (Throwable t) { Log.e(TAG, "gatt err", t); }
     }
 
     /** API 31+ 才有 isConnected()，低版本走反射兜底 */
@@ -160,28 +224,27 @@ public class PopupService extends Service {
                     if (ba != null && ba.isEnabled()) {
                         Set<BluetoothDevice> bonded = ba.getBondedDevices();
                         Set<String> now = new HashSet<String>();
-                        String hit = null;
+                        BluetoothDevice hitDev = null;
                         for (BluetoothDevice d : bonded) {
                             try {
                                 if (isConnected(d)) {
                                     now.add(d.getAddress());
-                                    if (!lastConnected.contains(d.getAddress())) hit = d.getAddress();
+                                    if (!lastConnected.contains(d.getAddress())) hitDev = d;
                                 }
                             } catch (Throwable ignore) {}
                         }
-                        Log.i("VP", "poll bonded=" + (bonded == null ? 0 : bonded.size())
-                                + " conn=" + now.size() + " first=" + firstPoll);
-                        if (hit != null) {
-                            Log.i("VP", "poll hit " + hit);
-                            show();
+                        Log.i(TAG, "poll bonded=" + (bonded == null ? 0 : bonded.size())
+                                + " conn=" + now.size());
+                        if (hitDev != null) {
+                            Log.i(TAG, "poll hit " + hitDev.getAddress());
+                            show(hitDev);
                         }
                         lastConnected.clear();
                         lastConnected.addAll(now);
                     } else {
                         lastConnected.clear();
                     }
-                    firstPoll = false;
-                } catch (Throwable t) { Log.e("VP", "poll err", t); }
+                } catch (Throwable t) { Log.e(TAG, "poll err", t); }
                 h.postDelayed(this, 2000);
             }
         };
@@ -196,14 +259,15 @@ public class PopupService extends Service {
         try { if (poller != null) h.removeCallbacks(poller); } catch (Throwable t) {}
         try { if (rx != null) unregisterReceiver(rx); } catch (Throwable t) {}
         try { if (popup != null) wm.removeView(popup); } catch (Throwable t) {}
+        try { if (gatt != null) { gatt.disconnect(); gatt.close(); } } catch (Throwable t) {}
         popup = null;
         super.onDestroy();
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        Log.i("VP", "onStartCommand preview=" + (intent != null && intent.getBooleanExtra("preview", false)));
+        Log.i(TAG, "onStartCommand preview=" + (intent != null && intent.getBooleanExtra("preview", false)));
         if (intent != null && intent.getBooleanExtra("preview", false)) {
-            h.postDelayed(new Runnable() { @Override public void run() { show(); } }, 200);
+            h.postDelayed(new Runnable() { @Override public void run() { show(null); } }, 200);
         }
         return START_STICKY;
     }
