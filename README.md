@@ -9,6 +9,8 @@
 [![Android](https://img.shields.io/badge/Android-8.0%2B_(API%2026)-3DDC84?logo=android&logoColor=white)](#)
 [![Size](https://img.shields.io/badge/APK-25KB-blue)](#)
 
+![弹窗动图](assets/demo.gif)
+
 ![弹窗效果](assets/screenshot-v1.0.jpg)
 
 ## 下载
